@@ -534,6 +534,16 @@ header.top {
 .sheet.dragging { transition: none; }
 .grabber { width: 42px; height: 5px; border-radius: 3px; background: var(--line); margin: -8px auto -6px; flex: none; }
 
+/* While a note is open in the panel: room below so it can sit under the header, tab bar out of the way */
+.tabs { transition: transform 0.4s var(--spring); }
+body.editing .app { padding-bottom: 78vh; }
+body.editing .tabs { transform: translateY(115%); }
+.noterow.flash { animation: noteflash 1.4s ease-out; border-radius: 8px; }
+@keyframes noteflash {
+  0%, 35% { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  100% { background: transparent; }
+}
+
 /* Saved / Undo toast */
 .toast {
   position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 30;
@@ -606,7 +616,7 @@ const LS_DATA = 'shift-roster-data-v1';
 const LS_UI = 'shift-roster-ui-v1';
 const VIEWS = ['calendar', 'compare', 'setup'];
 const MAX_SLOTS = 120;
-const APP_VERSION = '11 (standalone)';
+const APP_VERSION = '12 (standalone)';
 const THEMES = [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']];
 const MAX_RANGE = 366;
 const ICON_PREV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -986,6 +996,7 @@ function render() {
     if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   $('.tabs nav').style.setProperty('--i', Math.max(0, VIEWS.indexOf(view)));
+  document.body.classList.toggle('editing', !!noteEdit && view === 'calendar');
   const main = $('#main');
   if (mode === 'loading') {
     main.innerHTML = sync === 'waiting'
@@ -1208,12 +1219,38 @@ function leavePanel(pid) {
     <p class="hint">${esc(person.name)}'s leave, picked at the top of the calendar.${others.length ? ' Each block shows how the other rosters line up.' : ' Add another person to compare.'} Tap a block to jump to it.</p>
   </div></section>`;
 }
+// Puts the open note editor just under the header, inside whatever part of the page the keyboard leaves visible.
+function placeEditor(smooth) {
+  const ed = $('#main .noteedit');
+  if (!ed) return;
+  const vv = window.visualViewport;
+  const vTop = vv ? vv.offsetTop : 0;
+  const header = $('header.top').getBoundingClientRect();
+  const topLimit = Math.max(vTop, header.bottom) + 10;
+  const delta = ed.getBoundingClientRect().top - topLimit;
+  if (Math.abs(delta) > 2) window.scrollTo({ top: window.scrollY + delta, behavior: smooth && !reduceMotion() ? 'smooth' : 'auto' });
+}
 function focusNoteText() {
   const ta = $('#ne-text');
   if (!ta) return;
-  ta.focus();
+  // Focus inside the tap so the keyboard opens, but do the scrolling ourselves
+  try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
   const n = ta.value.length;
   try { ta.setSelectionRange(n, n); } catch (_) { /* ignore */ }
+  const ed = $('#main .noteedit');
+  if (ed && ed.animate && !reduceMotion()) ed.animate([{ opacity: 0.3, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: SPRING });
+  placeEditor(true);
+  setTimeout(() => placeEditor(true), 380); // once more after the keyboard has finished opening
+}
+// After saving or cancelling, bring the note back into view and flash it if it was saved.
+function returnToNote(key, saved) {
+  const row = document.querySelector(`.noterow[data-key="${key}"]`) || $('[data-action="notes-toggle"]');
+  if (!row) return;
+  row.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+  if (saved && row.classList.contains('noterow') && !reduceMotion()) {
+    row.classList.add('flash');
+    setTimeout(() => row.classList.remove('flash'), 1500);
+  }
 }
 function saveNoteEdit() {
   const ne = noteEdit;
@@ -1226,6 +1263,7 @@ function saveNoteEdit() {
   setNote(ne.key, text);
   noteEdit = null;
   commit(text ? 'Note saved' : 'Note removed');
+  returnToNote(ne.key, !!text);
 }
 // The person whose days off are matched on the Calendar: the other half of the Compare pair.
 function partnerFor(pid) {
@@ -1880,7 +1918,7 @@ document.addEventListener('click', e => {
       render(); focusNoteText(); break;
     }
     case 'note-edit': noteEdit = { mode: 'edit', key: el.dataset.key, text: state.notes[el.dataset.key] || '', err: '' }; render(); focusNoteText(); break;
-    case 'note-cancel': noteEdit = null; render(); break;
+    case 'note-cancel': { const k = noteEdit && noteEdit.key; noteEdit = null; render(); returnToNote(k, false); break; }
     case 'note-save': saveNoteEdit(); break;
     case 'note-del': {
       const k = noteEdit.key;
@@ -2046,6 +2084,16 @@ function endSwipe(cancelled) {
 }
 mainEl.addEventListener('touchend', () => endSwipe(false));
 mainEl.addEventListener('touchcancel', () => endSwipe(true));
+
+// The keyboard resizes the visible area as it opens and closes: keep the open note editor in place.
+if (window.visualViewport) {
+  let vvFrame = 0;
+  window.visualViewport.addEventListener('resize', () => {
+    if (!noteEdit) return;
+    cancelAnimationFrame(vvFrame);
+    vvFrame = requestAnimationFrame(() => placeEditor(true));
+  });
+}
 
 // Drag a popup down to close it.
 const sheetPanel = $('#sheet-panel');
