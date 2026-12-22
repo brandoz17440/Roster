@@ -532,6 +532,16 @@ header.top {
 .sheet-wrap.closing .sheet { transform: translateY(105%); transition: transform 0.24s var(--snap); }
 .sheet-wrap.closing .backdrop { opacity: 0; }
 .sheet.dragging { transition: none; }
+/* Popup buttons stay pinned to the bottom, and the popup shrinks to sit above the keyboard */
+.sheet { padding-bottom: 0; }
+.sheet > .actions {
+  position: sticky; bottom: 0; z-index: 2; margin: 0 -16px;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.backdrop { position: fixed; }
+.sheet-wrap.kb .sheet { max-height: calc(100% - 8px); }
+.sheet-wrap.kb .sheet > .actions { padding-bottom: 12px; }
 .grabber { width: 42px; height: 5px; border-radius: 3px; background: var(--line); margin: -8px auto -6px; flex: none; }
 
 /* While a note is open in the panel: room below so it can sit under the header, tab bar out of the way */
@@ -616,7 +626,7 @@ const LS_DATA = 'shift-roster-data-v1';
 const LS_UI = 'shift-roster-ui-v1';
 const VIEWS = ['calendar', 'compare', 'setup'];
 const MAX_SLOTS = 120;
-const APP_VERSION = '12 (standalone)';
+const APP_VERSION = '13 (standalone)';
 const THEMES = [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']];
 const MAX_RANGE = 366;
 const ICON_PREV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -1220,33 +1230,47 @@ function leavePanel(pid) {
   </div></section>`;
 }
 // Puts the open note editor just under the header, inside whatever part of the page the keyboard leaves visible.
-function placeEditor(smooth) {
+// The scroll is instant on purpose: iOS drops smooth scrolls that start while the keyboard is opening.
+function placeEditor() {
   const ed = $('#main .noteedit');
   if (!ed) return;
   const vv = window.visualViewport;
-  const vTop = vv ? vv.offsetTop : 0;
-  const header = $('header.top').getBoundingClientRect();
-  const topLimit = Math.max(vTop, header.bottom) + 10;
+  const topLimit = Math.max(vv ? vv.offsetTop : 0, $('header.top').getBoundingClientRect().bottom) + 10;
   const delta = ed.getBoundingClientRect().top - topLimit;
-  if (Math.abs(delta) > 2) window.scrollTo({ top: window.scrollY + delta, behavior: smooth && !reduceMotion() ? 'smooth' : 'auto' });
+  if (Math.abs(delta) > 2) window.scrollTo(0, window.scrollY + delta);
+}
+// Holds the editor there while the keyboard finishes opening. Stops as soon as you touch the screen.
+let holdUntil = 0, holdFrame = 0;
+function holdEditor(ms) {
+  holdUntil = performance.now() + ms;
+  cancelAnimationFrame(holdFrame);
+  const step = () => {
+    if (!noteEdit || performance.now() > holdUntil) return;
+    placeEditor();
+    holdFrame = requestAnimationFrame(step);
+  };
+  step();
 }
 function focusNoteText() {
   const ta = $('#ne-text');
   if (!ta) return;
-  // Focus inside the tap so the keyboard opens, but do the scrolling ourselves
+  placeEditor();
+  // Focus inside the tap so the keyboard opens; the box is already in view by now
   try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
   const n = ta.value.length;
   try { ta.setSelectionRange(n, n); } catch (_) { /* ignore */ }
   const ed = $('#main .noteedit');
-  if (ed && ed.animate && !reduceMotion()) ed.animate([{ opacity: 0.3, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: SPRING });
-  placeEditor(true);
-  setTimeout(() => placeEditor(true), 380); // once more after the keyboard has finished opening
+  if (ed && ed.animate && !reduceMotion()) ed.animate([{ opacity: 0.2, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: SPRING });
+  holdEditor(1000);
 }
-// After saving or cancelling, bring the note back into view and flash it if it was saved.
-function returnToNote(key, saved) {
+// After saving or cancelling, go back to where you were on the page and flash the note if it was saved.
+function returnToNote(key, saved, fromY) {
   const row = document.querySelector(`.noterow[data-key="${key}"]`) || $('[data-action="notes-toggle"]');
   if (!row) return;
-  row.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+  const rowTop = row.getBoundingClientRect().top + window.scrollY;
+  const seenFromY = typeof fromY === 'number' && rowTop - fromY > 70 && rowTop - fromY < window.innerHeight - 130;
+  const target = Math.max(0, seenFromY ? fromY : rowTop - window.innerHeight / 2);
+  window.scrollTo({ top: target, behavior: reduceMotion() ? 'auto' : 'smooth' });
   if (saved && row.classList.contains('noterow') && !reduceMotion()) {
     row.classList.add('flash');
     setTimeout(() => row.classList.remove('flash'), 1500);
@@ -1263,7 +1287,7 @@ function saveNoteEdit() {
   setNote(ne.key, text);
   noteEdit = null;
   commit(text ? 'Note saved' : 'Note removed');
-  returnToNote(ne.key, !!text);
+  returnToNote(ne.key, !!text, ne.fromY);
 }
 // The person whose days off are matched on the Calendar: the other half of the Compare pair.
 function partnerFor(pid) {
@@ -1414,8 +1438,11 @@ function closeSheet(immediate) {
     wrap.hidden = true;
     wrap.classList.remove('open', 'closing');
     panel.innerHTML = ''; panel.style.transform = '';
+    wrap.classList.remove('kb');
+    wrap.style.top = wrap.style.height = wrap.style.bottom = '';
     document.body.style.overflow = '';
   };
+  if (panel.contains(document.activeElement)) document.activeElement.blur();
   clearTimeout(sheetCloseTimer);
   if (immediate || reduceMotion()) { finish(); return; }
   panel.classList.remove('dragging');
@@ -1459,6 +1486,7 @@ function sheetDay(s) {
   for (const t of state.types) opts.push({ val: t.id, name: t.name, sub: timeRange(startFor(t, s.key), t.len) || (t.off ? 'Day off' : ''), sw: `<span class="sw" style="background:${safeColor(t.color)}"></span>` });
   opts.push({ val: 'off', name: 'Off', sub: '', sw: '<span class="sw offsw"></span>' });
   return `${sheetHead(fmtLong(s.key), `${esc(p.name)}${ci ? ` · Day ${ci.day} of ${ci.len}` : ''} · rostered: ${esc(describe(r.base, s.key))}`)}
+    ${s.noteFirst ? noteField(s) : ''}
     ${cycleHTML(ci)}
     <div class="opts">${opts.map(o => `<button type="button" class="opt" data-action="day-choose" data-val="${esc(o.val)}" aria-pressed="${s.choice === o.val}">${o.sw}<span class="optx"><span>${esc(o.name)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`).join('')}</div>
     ${state.types.length ? '' : '<p class="hint">Add shift types in Setup to see them here.</p>'}
@@ -1468,7 +1496,7 @@ function sheetDay(s) {
       <small class="muted">Applies the same shift choice to every day up to this date. Handy for a block of leave.</small>
       ${s.err ? `<small class="err">${esc(s.err)}</small>` : ''}
     </div>
-    ${noteField(s)}
+    ${s.noteFirst ? '' : noteField(s)}
     <div class="actions"><button type="button" class="btn" data-action="sheet-close">Cancel</button><button type="button" class="btn primary" data-action="day-save">Save</button></div>`;
 }
 function noteField(s) {
@@ -1670,7 +1698,7 @@ function openDay(key) {
   if (!pid) return;
   const r = resolve(pid, key);
   noteEdit = null;
-  openSheet({ kind: 'day', pid, key, choice: r.overridden ? r.val : '__roster', until: '', note: state.notes[key] || '', err: '' });
+  openSheet({ kind: 'day', pid, key, choice: r.overridden ? r.val : '__roster', until: '', note: state.notes[key] || '', noteFirst: !!state.notes[key], err: '' });
 }
 function saveDay() {
   const s = sheet;
@@ -1914,11 +1942,11 @@ document.addEventListener('click', e => {
     case 'note-add': {
       const k = todayKey();
       const existing = state.notes[k];
-      noteEdit = { mode: 'add', key: k, text: existing || '', err: '', prefilled: !!existing };
+      noteEdit = { mode: 'add', key: k, text: existing || '', err: '', prefilled: !!existing, fromY: noteEdit ? noteEdit.fromY : window.scrollY };
       render(); focusNoteText(); break;
     }
-    case 'note-edit': noteEdit = { mode: 'edit', key: el.dataset.key, text: state.notes[el.dataset.key] || '', err: '' }; render(); focusNoteText(); break;
-    case 'note-cancel': { const k = noteEdit && noteEdit.key; noteEdit = null; render(); returnToNote(k, false); break; }
+    case 'note-edit': noteEdit = { mode: 'edit', key: el.dataset.key, text: state.notes[el.dataset.key] || '', err: '', fromY: noteEdit ? noteEdit.fromY : window.scrollY }; render(); focusNoteText(); break;
+    case 'note-cancel': { const ne = noteEdit || {}; noteEdit = null; render(); returnToNote(ne.key, false, ne.fromY); break; }
     case 'note-save': saveNoteEdit(); break;
     case 'note-del': {
       const k = noteEdit.key;
@@ -2085,15 +2113,44 @@ function endSwipe(cancelled) {
 mainEl.addEventListener('touchend', () => endSwipe(false));
 mainEl.addEventListener('touchcancel', () => endSwipe(true));
 
-// The keyboard resizes the visible area as it opens and closes: keep the open note editor in place.
-if (window.visualViewport) {
-  let vvFrame = 0;
-  window.visualViewport.addEventListener('resize', () => {
-    if (!noteEdit) return;
-    cancelAnimationFrame(vvFrame);
-    vvFrame = requestAnimationFrame(() => placeEditor(true));
-  });
+// Keyboard handling. iOS lays the keyboard over the page, so popups are resized to the area above it.
+function fitSheet() {
+  const wrap = $('#sheet'), vv = window.visualViewport;
+  if (!vv || wrap.hidden) return;
+  const kb = document.documentElement.clientHeight - vv.height > 120;
+  wrap.classList.toggle('kb', kb);
+  wrap.style.top = kb ? vv.offsetTop + 'px' : '';
+  wrap.style.height = kb ? vv.height + 'px' : '';
+  wrap.style.bottom = kb ? 'auto' : '';
 }
+// Scrolls the popup so the box you're typing in sits clear of the pinned buttons.
+function revealField() {
+  const el = document.activeElement, panel = $('#sheet-panel');
+  if (!sheet || !el || !panel.contains(el) || !el.matches('input, textarea, select')) return;
+  const field = (el.closest('.field') || el).getBoundingClientRect();
+  const box = panel.getBoundingClientRect();
+  const acts = panel.querySelector('.actions');
+  const bottom = box.bottom - (acts ? acts.offsetHeight : 0) - 8;
+  const top = box.top + 14;
+  if (field.bottom > bottom || field.top < top) {
+    const need = field.bottom - bottom;
+    panel.scrollTop += field.height > bottom - top || field.top < top ? field.top - top : need;
+  }
+}
+if (window.visualViewport) {
+  const onView = () => {
+    if (sheet) { fitSheet(); revealField(); }
+    else if (noteEdit) holdEditor(400);
+  };
+  window.visualViewport.addEventListener('resize', onView);
+  window.visualViewport.addEventListener('scroll', () => { if (sheet) fitSheet(); });
+}
+document.addEventListener('focusin', () => {
+  if (!sheet) return;
+  revealField();
+  setTimeout(() => { fitSheet(); revealField(); }, 420);
+});
+document.addEventListener('touchstart', () => { holdUntil = 0; }, { passive: true });
 
 // Drag a popup down to close it.
 const sheetPanel = $('#sheet-panel');
