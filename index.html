@@ -486,11 +486,11 @@ header.top {
 .panelbody { display: flex; flex-direction: column; gap: 8px; }
 
 /* Press feedback: things you tap sink in, then spring back */
-.cell, .ccell, .btn, .chip, .opt, .row, .run, .noterow, .leaveblk, .seg, .slot, .palette button, .iconbtn, .daychip, .swatch, .segmented button, .toast button {
+.cell, .ccell, .btn, .chip, .opt, .row, .run, .noterow, .daynote, .leaveblk, .seg, .slot, .palette button, .iconbtn, .daychip, .swatch, .segmented button, .toast button {
   transition: transform 0.42s var(--spring), background-color 0.2s, border-color 0.2s, box-shadow 0.2s, color 0.2s;
 }
 :is(.cell, .ccell, .btn, .chip, .opt, .slot, .palette button, .iconbtn, .daychip, .swatch, .segmented button, .toast button):not([disabled]):active { transform: scale(0.92); transition-duration: 0.08s; }
-:is(.row, .run, .noterow, .leaveblk, .seg):active { transform: scale(0.98); transition-duration: 0.08s; }
+:is(.row, .run, .noterow, .daynote, .leaveblk, .seg):active { transform: scale(0.98); transition-duration: 0.08s; }
 
 /* Full-colour day squares */
 .cell .lab {
@@ -539,15 +539,35 @@ header.top {
   padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
   background: var(--surface); border-top: 1px solid var(--line);
 }
-.backdrop { position: fixed; }
-.sheet-wrap.kb .sheet { max-height: calc(100% - 8px); }
-.sheet-wrap.kb .sheet > .actions { padding-bottom: 12px; }
+
+/* Note editor: a card fixed to the top of the screen, above where the keyboard sits. The page never moves. */
+.noted { position: fixed; inset: 0; z-index: 25; }
+.noted[hidden] { display: none; }
+.noted .backdrop { opacity: 1; }
+.notecard {
+  position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 12px);
+  max-width: 560px; margin: 0 auto; padding: 14px;
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--surface); border-radius: 16px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
+}
+.notecard .nchead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.notecard .nchead span { font-size: 14px; color: var(--muted); white-space: nowrap; }
+.notecard textarea.input { min-height: 88px; resize: none; overscroll-behavior: contain; }
+.notecard .err:empty, .notecard small:empty { display: none; }
+.noted.in .backdrop, .noted.in .notecard { animation: fadein 0.2s ease-out; }
+.noted.out { opacity: 0; transition: opacity 0.16s ease-in; pointer-events: none; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+/* Note row inside the day popups */
+.daynote {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; text-align: left;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
+}
+.daynote .nt { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.daynote .notemark { width: 14px; height: 14px; }
+.daynote .pen { display: inline-flex; color: var(--muted); }
+.daynote .pen svg { width: 17px; height: 17px; }
 .grabber { width: 42px; height: 5px; border-radius: 3px; background: var(--line); margin: -8px auto -6px; flex: none; }
 
-/* While a note is open in the panel: room below so it can sit under the header, tab bar out of the way */
-.tabs { transition: transform 0.4s var(--spring); }
-body.editing .app { padding-bottom: 78vh; }
-body.editing .tabs { transform: translateY(115%); }
 .noterow.flash { animation: noteflash 1.4s ease-out; border-radius: 8px; }
 @keyframes noteflash {
   0%, 35% { background: color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -607,6 +627,10 @@ body.editing .tabs { transform: translateY(115%); }
   <div class="backdrop" data-action="sheet-close"></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" id="sheet-panel"></div>
 </div>
+<div id="noted" class="noted" hidden>
+  <div class="backdrop" data-action="note-cancel"></div>
+  <div class="notecard" id="notecard" role="dialog" aria-modal="true" aria-label="Note"></div>
+</div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
@@ -626,7 +650,7 @@ const LS_DATA = 'shift-roster-data-v1';
 const LS_UI = 'shift-roster-ui-v1';
 const VIEWS = ['calendar', 'compare', 'setup'];
 const MAX_SLOTS = 120;
-const APP_VERSION = '13 (standalone)';
+const APP_VERSION = '14 (standalone)';
 const THEMES = [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']];
 const MAX_RANGE = 366;
 const ICON_PREV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -724,7 +748,7 @@ let state = blankState();
 const now = new Date();
 const ui = { person: null, a: null, b: null, patPerson: null, theme: 'auto', y: now.getFullYear(), m: now.getMonth() };
 let sheet = null;
-let noteEdit = null; // { mode: 'add' | 'edit', key, text, err, prefilled } while a note is open in the panel
+let noteEdit = null; // { mode: 'add' | 'edit', key, text, err, prefilled } while the note card is open
 
 const typeById = id => state.types.find(t => t.id === id);
 const personById = id => state.people.find(p => p.id === id);
@@ -888,8 +912,9 @@ function commit(msg) {
 function undo() {
   if (!undoSnap) return;
   state = normalise(JSON.parse(undoSnap));
-  lastSaved = undoSnap; undoSnap = null; noteEdit = null;
+  lastSaved = undoSnap; undoSnap = null; closeNote();
   render();
+  if (sheet && (sheet.kind === 'day' || sheet.kind === 'cday')) renderSheet();
   persist();
   showToast('Undone', false);
 }
@@ -1006,7 +1031,6 @@ function render() {
     if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   $('.tabs nav').style.setProperty('--i', Math.max(0, VIEWS.indexOf(view)));
-  document.body.classList.toggle('editing', !!noteEdit && view === 'calendar');
   const main = $('#main');
   if (mode === 'loading') {
     main.innerHTML = sync === 'waiting'
@@ -1098,41 +1122,34 @@ function viewCalendar() {
   return parts.join('');
 }
 // Upcoming notes panel: today onwards, any month. Past notes keep their calendar icon but leave this list.
-function noteForm(ne) {
+function noteCardHTML(ne) {
   const isAdd = ne.mode === 'add';
-  const existing = isAdd && isKey(ne.key) && state.notes[ne.key];
-  return `<div class="noteedit">
-    ${isAdd
-      ? `<div class="field"><label for="ne-date">Date</label><input class="input" type="date" id="ne-date" data-field="ne-date" min="${todayKey()}" value="${esc(ne.key || '')}"></div>`
-      : `<strong>${fmtLong(ne.key)}</strong>`}
-    <div class="field">
-      <label for="ne-text">${isAdd ? 'Note' : 'Edit note'}</label>
-      <textarea class="input" id="ne-text" data-field="ne-text" rows="3" maxlength="500" placeholder="e.g. Court at Albany Magistrates 0930">${esc(ne.text || '')}</textarea>
-      <small class="muted" id="ne-hint">${existing ? 'This date already has a note. Saving replaces it with the text above.' : (isAdd ? '' : 'Clear the text and save to remove the note.')}</small>
-    </div>
-    ${ne.err ? `<p class="err" style="margin:0">${esc(ne.err)}</p>` : ''}
-    <div class="actions">${isAdd ? '' : '<button type="button" class="btn danger" data-action="note-del">Delete</button><span class="spacer"></span>'}
-      <button type="button" class="btn" data-action="note-cancel">Cancel</button><button type="button" class="btn primary" data-action="note-save">Save</button></div>
-  </div>`;
+  const had = !isAdd && !!state.notes[ne.key];
+  const clash = isAdd && isKey(ne.key) && state.notes[ne.key];
+  return `<div class="nchead"><h2 class="h sm">${had ? 'Edit note' : 'Add note'}</h2>${isAdd ? '' : `<span>${fmtLong(ne.key)}</span>`}</div>
+    ${isAdd ? `<input class="input" type="date" id="ne-date" data-field="ne-date" aria-label="Date" min="${todayKey()}" value="${esc(ne.key || '')}">` : ''}
+    <textarea class="input" id="ne-text" data-field="ne-text" rows="3" maxlength="500" aria-label="Note" placeholder="e.g. Court at Albany Magistrates 0930">${esc(ne.text || '')}</textarea>
+    <small class="muted" id="ne-hint">${clash ? NOTE_CLASH : ''}</small>
+    <p class="err" id="ne-err" role="alert" style="margin:0"></p>
+    <div class="actions">${had ? '<button type="button" class="btn danger" data-action="note-del">Delete</button><span class="spacer"></span>' : ''}
+      <button type="button" class="btn" data-action="note-cancel">Cancel</button><button type="button" class="btn primary" data-action="note-save">Save</button></div>`;
 }
+const NOTE_CLASH = 'This date already has a note. Saving replaces it with the text above.';
 function notesPanel() {
   const tk = todayKey();
   const keys = Object.keys(state.notes).filter(k => k >= tk).sort();
   const open = !ui.notesCollapsed;
-  const adding = noteEdit && noteEdit.mode === 'add';
   const head = `<div class="sechead">
       <button type="button" class="panelhead" data-action="notes-toggle" aria-expanded="${open}" aria-controls="notes-body">
         <span class="h sm">Upcoming notes</span><span class="count">${keys.length}</span>
         <span class="fold${open ? ' open' : ''}" aria-hidden="true">${ICON_DOWN}</span>
       </button>
-      ${open && !adding ? '<button type="button" class="btn sm" data-action="note-add">Add note</button>' : ''}
+      ${open ? '<button type="button" class="btn sm" data-action="note-add">Add note</button>' : ''}
     </div>`;
   if (!open) return `<section class="card tight">${head}</section>`;
-  const rows = keys.map(k => (noteEdit && noteEdit.mode === 'edit' && noteEdit.key === k)
-    ? noteForm(noteEdit)
-    : `<button type="button" class="noterow" data-action="note-edit" data-key="${k}" aria-label="Edit note for ${fmtLong(k)}"><span class="nd">${k === tk ? 'Today' : fmtShort(k)}</span><span class="nt">${esc(state.notes[k])}</span><span class="pen" aria-hidden="true">${ICON_EDIT}</span></button>`).join('');
+  const rows = keys.map(k => `<button type="button" class="noterow" data-action="note-edit" data-key="${k}" aria-label="Edit note for ${fmtLong(k)}"><span class="nd">${k === tk ? 'Today' : fmtShort(k)}</span><span class="nt">${esc(state.notes[k])}</span><span class="pen" aria-hidden="true">${ICON_EDIT}</span></button>`).join('');
   return `<section class="card tight">${head}<div class="panelbody" id="notes-panelbody">
-    <div id="notes-body" class="notes">${adding ? noteForm(noteEdit) : ''}${rows || (adding ? '' : '<p class="muted" style="margin:0">No upcoming notes.</p>')}</div>
+    <div id="notes-body" class="notes">${rows || '<p class="muted" style="margin:0">No upcoming notes.</p>'}</div>
     <p class="hint">Tap a note to edit it. Notes leave this list once their day has passed and stay on the calendar day.</p>
   </div></section>`;
 }
@@ -1229,65 +1246,51 @@ function leavePanel(pid) {
     <p class="hint">${esc(person.name)}'s leave, picked at the top of the calendar.${others.length ? ' Each block shows how the other rosters line up.' : ' Add another person to compare.'} Tap a block to jump to it.</p>
   </div></section>`;
 }
-// Puts the open note editor just under the header, inside whatever part of the page the keyboard leaves visible.
-// The scroll is instant on purpose: iOS drops smooth scrolls that start while the keyboard is opening.
-function placeEditor() {
-  const ed = $('#main .noteedit');
-  if (!ed) return;
-  const vv = window.visualViewport;
-  const topLimit = Math.max(vv ? vv.offsetTop : 0, $('header.top').getBoundingClientRect().bottom) + 10;
-  const delta = ed.getBoundingClientRect().top - topLimit;
-  if (Math.abs(delta) > 2) window.scrollTo(0, window.scrollY + delta);
-}
-// Holds the editor there while the keyboard finishes opening. Stops as soon as you touch the screen.
-let holdUntil = 0, holdFrame = 0;
-function holdEditor(ms) {
-  holdUntil = performance.now() + ms;
-  cancelAnimationFrame(holdFrame);
-  const step = () => {
-    if (!noteEdit || performance.now() > holdUntil) return;
-    placeEditor();
-    holdFrame = requestAnimationFrame(step);
-  };
-  step();
-}
-function focusNoteText() {
+// The note card sits at the top of the screen, clear of the keyboard, so nothing on the page has to scroll.
+let noteCloseTimer = null;
+function openNote(ne) {
+  noteEdit = ne;
+  clearTimeout(noteCloseTimer);
+  const wrap = $('#noted');
+  $('#notecard').innerHTML = noteCardHTML(ne);
+  wrap.classList.remove('out');
+  wrap.hidden = false;
+  wrap.classList.add('in');
   const ta = $('#ne-text');
-  if (!ta) return;
-  placeEditor();
-  // Focus inside the tap so the keyboard opens; the box is already in view by now
+  // Focus inside the tap so the keyboard opens
   try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
-  const n = ta.value.length;
-  try { ta.setSelectionRange(n, n); } catch (_) { /* ignore */ }
-  const ed = $('#main .noteedit');
-  if (ed && ed.animate && !reduceMotion()) ed.animate([{ opacity: 0.2, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: SPRING });
-  holdEditor(1000);
+  try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) { /* ignore */ }
 }
-// After saving or cancelling, go back to where you were on the page and flash the note if it was saved.
-function returnToNote(key, saved, fromY) {
-  const row = document.querySelector(`.noterow[data-key="${key}"]`) || $('[data-action="notes-toggle"]');
-  if (!row) return;
-  const rowTop = row.getBoundingClientRect().top + window.scrollY;
-  const seenFromY = typeof fromY === 'number' && rowTop - fromY > 70 && rowTop - fromY < window.innerHeight - 130;
-  const target = Math.max(0, seenFromY ? fromY : rowTop - window.innerHeight / 2);
-  window.scrollTo({ top: target, behavior: reduceMotion() ? 'auto' : 'smooth' });
-  if (saved && row.classList.contains('noterow') && !reduceMotion()) {
-    row.classList.add('flash');
-    setTimeout(() => row.classList.remove('flash'), 1500);
-  }
+function closeNote() {
+  noteEdit = null;
+  const wrap = $('#noted'), card = $('#notecard');
+  if (wrap.hidden) return;
+  if (card.contains(document.activeElement)) document.activeElement.blur();
+  wrap.classList.remove('in');
+  wrap.classList.add('out');
+  clearTimeout(noteCloseTimer);
+  noteCloseTimer = setTimeout(() => { wrap.hidden = true; wrap.classList.remove('out'); card.innerHTML = ''; }, reduceMotion() ? 0 : 170);
+}
+function finishNote(key, text) {
+  const had = !!state.notes[key];
+  setNote(key, text);
+  closeNote();
+  if (!text && !had) return;
+  commit(text ? 'Note saved' : 'Note removed');
+  if (sheet && (sheet.kind === 'day' || sheet.kind === 'cday')) renderSheet();
+  const row = document.querySelector(`.noterow[data-key="${key}"]`);
+  if (row && text && !reduceMotion()) { row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1500); }
 }
 function saveNoteEdit() {
   const ne = noteEdit;
   const text = String(ne.text || '').trim();
+  const fail = msg => { $('#ne-err').textContent = msg; };
   if (ne.mode === 'add') {
-    if (!isKey(ne.key)) { ne.err = 'Pick a date.'; render(); return; }
-    if (ne.key < todayKey()) { ne.err = 'Pick today or a later date. Tap a past day on the calendar to note it.'; render(); return; }
-    if (!text) { ne.err = 'Type a note first.'; render(); focusNoteText(); return; }
+    if (!isKey(ne.key)) return fail('Pick a date.');
+    if (ne.key < todayKey()) return fail('Pick today or a later date. Tap a past day on the calendar to note it.');
+    if (!text) return fail('Type a note first.');
   }
-  setNote(ne.key, text);
-  noteEdit = null;
-  commit(text ? 'Note saved' : 'Note removed');
-  returnToNote(ne.key, !!text, ne.fromY);
+  finishNote(ne.key, text);
 }
 // The person whose days off are matched on the Calendar: the other half of the Compare pair.
 function partnerFor(pid) {
@@ -1438,8 +1441,6 @@ function closeSheet(immediate) {
     wrap.hidden = true;
     wrap.classList.remove('open', 'closing');
     panel.innerHTML = ''; panel.style.transform = '';
-    wrap.classList.remove('kb');
-    wrap.style.top = wrap.style.height = wrap.style.bottom = '';
     document.body.style.overflow = '';
   };
   if (panel.contains(document.activeElement)) document.activeElement.blur();
@@ -1486,7 +1487,7 @@ function sheetDay(s) {
   for (const t of state.types) opts.push({ val: t.id, name: t.name, sub: timeRange(startFor(t, s.key), t.len) || (t.off ? 'Day off' : ''), sw: `<span class="sw" style="background:${safeColor(t.color)}"></span>` });
   opts.push({ val: 'off', name: 'Off', sub: '', sw: '<span class="sw offsw"></span>' });
   return `${sheetHead(fmtLong(s.key), `${esc(p.name)}${ci ? ` · Day ${ci.day} of ${ci.len}` : ''} · rostered: ${esc(describe(r.base, s.key))}`)}
-    ${s.noteFirst ? noteField(s) : ''}
+    ${noteRow(s.key)}
     ${cycleHTML(ci)}
     <div class="opts">${opts.map(o => `<button type="button" class="opt" data-action="day-choose" data-val="${esc(o.val)}" aria-pressed="${s.choice === o.val}">${o.sw}<span class="optx"><span>${esc(o.name)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`).join('')}</div>
     ${state.types.length ? '' : '<p class="hint">Add shift types in Setup to see them here.</p>'}
@@ -1496,15 +1497,11 @@ function sheetDay(s) {
       <small class="muted">Applies the same shift choice to every day up to this date. Handy for a block of leave.</small>
       ${s.err ? `<small class="err">${esc(s.err)}</small>` : ''}
     </div>
-    ${s.noteFirst ? '' : noteField(s)}
     <div class="actions"><button type="button" class="btn" data-action="sheet-close">Cancel</button><button type="button" class="btn primary" data-action="day-save">Save</button></div>`;
 }
-function noteField(s) {
-  return `<div class="field">
-      <label for="f-note">Note for this date</label>
-      <textarea class="input" id="f-note" data-field="note" rows="3" maxlength="500" placeholder="e.g. Court at Albany Magistrates 0930">${esc(s.note)}</textarea>
-      <small class="muted">Shared: shows on every person's calendar for ${fmtShort(s.key)}. Clear the text to remove it.</small>
-    </div>`;
+function noteRow(key) {
+  const n = state.notes[key];
+  return `<button type="button" class="daynote" data-action="note-edit" data-key="${key}">${NOTE_MARK}<span class="nt${n ? '' : ' muted'}">${n ? esc(n) : 'Add a note for this date'}</span><span class="pen" aria-hidden="true">${ICON_EDIT}</span></button>`;
 }
 function sheetCDay(s) {
   const [a, b] = comparePair();
@@ -1515,8 +1512,8 @@ function sheetCDay(s) {
   const both = isOff(resolve(a, s.key).val) && isOff(resolve(b, s.key).val);
   return `${sheetHead(fmtLong(s.key), both ? 'Both off' : '')}
     <div class="rows">${row(a)}${row(b)}</div>
-    ${noteField(s)}
-    <div class="actions"><button type="button" class="btn" data-action="sheet-close">Cancel</button><button type="button" class="btn primary" data-action="cday-save">Save note</button></div>`;
+    ${noteRow(s.key)}
+    <div class="actions"><button type="button" class="btn primary" data-action="sheet-close">Done</button></div>`;
 }
 function sheetType(s) {
   const d = s.draft;
@@ -1697,8 +1694,7 @@ function openDay(key) {
   const pid = activePerson();
   if (!pid) return;
   const r = resolve(pid, key);
-  noteEdit = null;
-  openSheet({ kind: 'day', pid, key, choice: r.overridden ? r.val : '__roster', until: '', note: state.notes[key] || '', noteFirst: !!state.notes[key], err: '' });
+  openSheet({ kind: 'day', pid, key, choice: r.overridden ? r.val : '__roster', until: '', err: '' });
 }
 function saveDay() {
   const s = sheet;
@@ -1708,7 +1704,6 @@ function saveDay() {
     if (keyToNum(s.until) - keyToNum(s.key) >= MAX_RANGE) { s.err = 'Keep a repeat to one year or less.'; renderSheet(); return; }
     end = s.until;
   }
-  setNote(s.key, s.note);
   const map = state.overrides[s.pid] || (state.overrides[s.pid] = {});
   for (let n = keyToNum(s.key); n <= keyToNum(end); n++) {
     const k = numToKey(n);
@@ -1727,7 +1722,7 @@ function openType(id) {
   const t = id ? typeById(id) : null;
   const used = new Set(state.types.map(x => x.color));
   const fresh = (PRESETS.find(([c]) => !used.has(c)) || PRESETS[0])[0];
-  openSheet({ kind: 'type', err: '', focus: t ? null : '#f-name',
+  openSheet({ kind: 'type', err: '',
     draft: t
       ? { ...t, len: t.len == null ? '' : String(t.len), rules: t.rules.map(r => ({ days: [...r.days], start: r.start })) }
       : { id: null, name: '', label: '', color: fresh, start: '', len: '', rules: [], off: false } });
@@ -1785,7 +1780,7 @@ function deleteType() {
 }
 function openPerson(id) {
   const p = id ? personById(id) : null;
-  openSheet({ kind: 'person', err: '', focus: '#f-pname', draft: p ? { ...p } : { id: null, name: '' } });
+  openSheet({ kind: 'person', err: '', draft: p ? { ...p } : { id: null, name: '' } });
 }
 function savePerson() {
   const d = sheet.draft;
@@ -1873,7 +1868,7 @@ function goMonth(y, m) {
 // Minimise or open a panel with a height glide; the chevron turns with it.
 function togglePanel(which) {
   const key = which === 'notes' ? 'notesCollapsed' : 'leaveCollapsed';
-  const set = collapsed => { ui[key] = collapsed; if (which === 'notes' && collapsed) noteEdit = null; saveUI(); render(); };
+  const set = collapsed => { ui[key] = collapsed; saveUI(); render(); };
   const body = document.getElementById(which + '-panelbody');
   const fold = document.querySelector(`[data-action="${which}-toggle"] .fold`);
   if (!ui[key]) {
@@ -1929,8 +1924,7 @@ document.addEventListener('click', e => {
     case 'pick-person': ui.person = el.dataset.id; saveUI(); render(); popGrid(); break;
     case 'pick-pat-person': ui.patPerson = el.dataset.id; saveUI(); render(); break;
     case 'day': openDay(el.dataset.key); break;
-    case 'cday': openSheet({ kind: 'cday', key: el.dataset.key, note: state.notes[el.dataset.key] || '' }); break;
-    case 'cday-save': setNote(sheet.key, sheet.note); closeSheet(); commit('Note saved'); break;
+    case 'cday': openSheet({ kind: 'cday', key: el.dataset.key }); break;
     case 'add-person': openPerson(null); break;
     case 'edit-person': openPerson(el.dataset.id); break;
     case 'add-type': openType(null); break;
@@ -1942,19 +1936,12 @@ document.addEventListener('click', e => {
     case 'note-add': {
       const k = todayKey();
       const existing = state.notes[k];
-      noteEdit = { mode: 'add', key: k, text: existing || '', err: '', prefilled: !!existing, fromY: noteEdit ? noteEdit.fromY : window.scrollY };
-      render(); focusNoteText(); break;
+      openNote({ mode: 'add', key: k, text: existing || '', prefilled: !!existing }); break;
     }
-    case 'note-edit': noteEdit = { mode: 'edit', key: el.dataset.key, text: state.notes[el.dataset.key] || '', err: '', fromY: noteEdit ? noteEdit.fromY : window.scrollY }; render(); focusNoteText(); break;
-    case 'note-cancel': { const ne = noteEdit || {}; noteEdit = null; render(); returnToNote(ne.key, false, ne.fromY); break; }
+    case 'note-edit': openNote({ mode: 'edit', key: el.dataset.key, text: state.notes[el.dataset.key] || '' }); break;
+    case 'note-cancel': closeNote(); break;
     case 'note-save': saveNoteEdit(); break;
-    case 'note-del': {
-      const k = noteEdit.key;
-      openSheet({ kind: 'confirm', title: 'Delete this note?', yes: 'Delete',
-        body: `The note for ${fmtLong(k)} will be removed.`,
-        onYes: () => { delete state.notes[k]; noteEdit = null; } });
-      break;
-    }
+    case 'note-del': finishNote(noteEdit.key, ''); break;
     case 'export': exportBackup(); break;
     case 'copy-backup': copyBackup(); break;
     case 'restore-open': openSheet({ kind: 'restore', text: '', parsed: null, err: '' }); break;
@@ -1999,13 +1986,14 @@ document.addEventListener('input', e => {
   if (f === 'ne-text' && noteEdit) { noteEdit.text = e.target.value; noteEdit.prefilled = false; return; }
   if (f === 'ne-date' && noteEdit) {
     const v = e.target.value;
-    noteEdit.key = v; noteEdit.err = '';
+    noteEdit.key = v;
+    const err = $('#ne-err'); if (err) err.textContent = '';
     const existing = isKey(v) ? state.notes[v] : undefined;
     const ta = $('#ne-text');
     if (existing && (!String(noteEdit.text || '').trim() || noteEdit.prefilled)) { noteEdit.text = existing; noteEdit.prefilled = true; if (ta) ta.value = existing; }
     else if (!existing && noteEdit.prefilled) { noteEdit.text = ''; noteEdit.prefilled = false; if (ta) ta.value = ''; }
     const hint = $('#ne-hint');
-    if (hint) hint.textContent = existing ? 'This date already has a note. Saving replaces it with the text above.' : '';
+    if (hint) hint.textContent = existing ? NOTE_CLASH : '';
     return;
   }
   if (!f || !sheet) return;
@@ -2025,8 +2013,6 @@ document.addEventListener('input', e => {
     sheet.draft.name = v;
   } else if (sheet.kind === 'restore' && f === 'paste') {
     sheet.text = v; sheet.parsed = null;
-  } else if ((sheet.kind === 'day' || sheet.kind === 'cday') && f === 'note') {
-    sheet.note = v;
   } else if (sheet.kind === 'day' && f === 'until') {
     sheet.until = v;
   } else if (sheet.kind === 'pattern' && f === 'start') {
@@ -2060,6 +2046,7 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('keydown', e => {
+  if (noteEdit) { if (e.key === 'Escape') closeNote(); return; }
   if (!sheet) return;
   if (e.key === 'Escape') { closeSheet(); return; }
   if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') {
@@ -2069,7 +2056,7 @@ document.addEventListener('keydown', e => {
   }
 });
 
-window.addEventListener('hashchange', () => { closeSheet(true); noteEdit = null; render(); window.scrollTo({ top: 0 }); animateIn(); });
+window.addEventListener('hashchange', () => { closeSheet(true); closeNote(); render(); window.scrollTo({ top: 0 }); animateIn(); });
 
 /* ---------- Gestures ---------- */
 // iOS only shows :active press styles when the page listens for touches
@@ -2113,44 +2100,12 @@ function endSwipe(cancelled) {
 mainEl.addEventListener('touchend', () => endSwipe(false));
 mainEl.addEventListener('touchcancel', () => endSwipe(true));
 
-// Keyboard handling. iOS lays the keyboard over the page, so popups are resized to the area above it.
-function fitSheet() {
-  const wrap = $('#sheet'), vv = window.visualViewport;
-  if (!vv || wrap.hidden) return;
-  const kb = document.documentElement.clientHeight - vv.height > 120;
-  wrap.classList.toggle('kb', kb);
-  wrap.style.top = kb ? vv.offsetTop + 'px' : '';
-  wrap.style.height = kb ? vv.height + 'px' : '';
-  wrap.style.bottom = kb ? 'auto' : '';
-}
-// Scrolls the popup so the box you're typing in sits clear of the pinned buttons.
-function revealField() {
-  const el = document.activeElement, panel = $('#sheet-panel');
-  if (!sheet || !el || !panel.contains(el) || !el.matches('input, textarea, select')) return;
-  const field = (el.closest('.field') || el).getBoundingClientRect();
-  const box = panel.getBoundingClientRect();
-  const acts = panel.querySelector('.actions');
-  const bottom = box.bottom - (acts ? acts.offsetHeight : 0) - 8;
-  const top = box.top + 14;
-  if (field.bottom > bottom || field.top < top) {
-    const need = field.bottom - bottom;
-    panel.scrollTop += field.height > bottom - top || field.top < top ? field.top - top : need;
-  }
-}
-if (window.visualViewport) {
-  const onView = () => {
-    if (sheet) { fitSheet(); revealField(); }
-    else if (noteEdit) holdEditor(400);
-  };
-  window.visualViewport.addEventListener('resize', onView);
-  window.visualViewport.addEventListener('scroll', () => { if (sheet) fitSheet(); });
-}
-document.addEventListener('focusin', () => {
-  if (!sheet) return;
-  revealField();
-  setTimeout(() => { fitSheet(); revealField(); }, 420);
-});
-document.addEventListener('touchstart', () => { holdUntil = 0; }, { passive: true });
+// Behind the open note card the page stays put; only a long note scrolls, inside its own box.
+$('#noted').addEventListener('touchmove', e => {
+  const ta = e.target.closest('textarea');
+  if (ta && ta.scrollHeight > ta.clientHeight + 1) return;
+  if (e.cancelable) e.preventDefault();
+}, { passive: false });
 
 // Drag a popup down to close it.
 const sheetPanel = $('#sheet-panel');
