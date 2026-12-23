@@ -107,8 +107,11 @@
 }
 
 * { box-sizing: border-box; }
-/* No zooming at all: "pan-x pan-y" allows scrolling only, so pinch and double-tap zoom are both off */
-html, body, * { touch-action: pan-x pan-y; }
+/* Up-and-down scrolling only: no zoom, no sideways dragging. The pattern preview strip is the one thing that slides across. */
+html, body, * { touch-action: pan-y; }
+.strip-wrap, .strip-wrap * { touch-action: pan-x pan-y; }
+html, body { overscroll-behavior-x: none; }
+.app { overflow-x: clip; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { height: 100%; margin: 0; }
 body {
@@ -439,7 +442,7 @@ select.input option { background: var(--surface); color: var(--ink); }
   border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-weight: 500;
 }
 .tools { display: flex; gap: 8px; flex-wrap: wrap; }
-.strip-wrap { overflow-x: auto; }
+.strip-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
 .strip { display: grid; grid-template-columns: repeat(14, minmax(42px, 1fr)); gap: 4px; min-width: 620px; }
 .sday { display: flex; flex-direction: column; align-items: stretch; gap: 2px; font-size: 11px; text-align: center; }
 .sday .d { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -533,7 +536,11 @@ header.top {
 .sheet-wrap.closing .backdrop { opacity: 0; }
 .sheet.dragging { transition: none; }
 /* Popup buttons stay pinned to the bottom, and the popup shrinks to sit above the keyboard */
-.sheet { padding-bottom: 0; }
+.sheet { padding-bottom: 0; overflow-x: hidden; overscroll-behavior: contain; }
+.sheet > :not(.actions) { min-width: 0; max-width: 100%; }
+/* iOS draws date and time boxes wider than their space unless its own styling is switched off */
+input.input[type="date"], input.input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+.input::-webkit-date-and-time-value { text-align: left; }
 .sheet > .actions {
   position: sticky; bottom: 0; z-index: 2; margin: 0 -16px;
   padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
@@ -650,7 +657,7 @@ const LS_DATA = 'shift-roster-data-v1';
 const LS_UI = 'shift-roster-ui-v1';
 const VIEWS = ['calendar', 'compare', 'setup'];
 const MAX_SLOTS = 120;
-const APP_VERSION = '14 (standalone)';
+const APP_VERSION = '15 (standalone)';
 const THEMES = [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']];
 const MAX_RANGE = 366;
 const ICON_PREV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -2107,6 +2114,31 @@ $('#noted').addEventListener('touchmove', e => {
   if (e.cancelable) e.preventDefault();
 }, { passive: false });
 
+// Lock an open popup to up-and-down movement, and keep the page behind it still.
+// The first movement decides the direction; anything sideways or past either end is cancelled.
+let lock = null;
+const sheetWrap = $('#sheet');
+sheetWrap.addEventListener('touchstart', e => {
+  lock = e.touches.length === 1 ? { x0: e.touches[0].clientX, y0: e.touches[0].clientY, axis: null } : null;
+}, { passive: true, capture: true });
+sheetWrap.addEventListener('touchmove', e => {
+  if (!lock || e.touches.length !== 1) return;
+  const dx = e.touches[0].clientX - lock.x0, dy = e.touches[0].clientY - lock.y0;
+  if (!lock.axis) {
+    if (!dx && !dy) return;
+    lock.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+  }
+  const t = e.target, panel = t.closest('#sheet-panel');
+  let allow = false;
+  if (lock.axis === 'x') allow = !!t.closest('.strip-wrap') || t.matches('input[type="range"]');
+  else if (panel) {
+    const box = t.closest('textarea');
+    const el = box && box.scrollHeight > box.clientHeight + 1 ? box : panel;
+    allow = dy > 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+  }
+  if (!allow && e.cancelable) e.preventDefault();
+}, { passive: false, capture: true });
+
 // Drag a popup down to close it.
 const sheetPanel = $('#sheet-panel');
 let drag = null;
@@ -2120,6 +2152,7 @@ sheetPanel.addEventListener('touchstart', e => {
 }, { passive: true });
 sheetPanel.addEventListener('touchmove', e => {
   if (!drag) return;
+  if (lock && lock.axis === 'x') { drag = null; return; }
   const dy = e.touches[0].clientY - drag.y0;
   if (!drag.active) {
     if (dy > 8) { drag.active = true; sheetPanel.classList.add('dragging'); }
