@@ -1,5 +1,3 @@
-import Photos
-import PhotosUI
 import SafariServices
 import UIKit
 import UniformTypeIdentifiers
@@ -57,8 +55,8 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         u.addUserScript(WKUserScript(source: "window.__boot=\(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         var home = Self.home
         #if DEBUG
-        if let h = UserDefaults.standard.string(forKey: "hash"), let u = URL(string: home.absoluteString + "#" + h) { home = u }
-        if let js = UserDefaults.standard.string(forKey: "js") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.tell(js) } }
+        if let h = TestSetup.value("hash"), let u = URL(string: home.absoluteString + "#" + h) { home = u }
+        if let js = TestSetup.value("js") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.tell(js) } }
         #endif
         web.load(URLRequest(url: home))
     }
@@ -117,7 +115,6 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         case "bar":
             lightBar = m["light"] as? Bool ?? false
             if let h = m["bg"] as? String { view.backgroundColor = UIColor(hex: h) }
-            overrideUserInterfaceStyle = .unspecified
             UIView.animate(withDuration: 0.2) { self.setNeedsStatusBarAppearanceUpdate() }
             reply(true, nil)
         case "price": Task { reply(await Shop.shared.price(), nil) }
@@ -172,8 +169,10 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private func pickPhoto(_ reply: @escaping (Any?, String?) -> Void) {
         answer(nil)
         picked = reply
-        var c = PHPickerConfiguration(); c.filter = .images
-        let p = PHPickerViewController(configuration: c)
+        // Apple's own picker: the app sees only the photo chosen, so it needs no access to the library
+        let p = UIImagePickerController()
+        p.sourceType = .photoLibrary
+        p.mediaTypes = [UTType.image.identifier]
         p.delegate = self
         p.presentationController?.delegate = self
         present(p, animated: true)
@@ -185,16 +184,16 @@ extension PageController: UIDocumentPickerDelegate {
     func documentPicker(_ p: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { answer(urls.first.map { Self.read($0) ?? "" }) }
     func documentPickerWasCancelled(_ p: UIDocumentPickerViewController) { answer(nil) }
 }
-extension PageController: PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-    func picker(_ p: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+extension PageController: UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAdaptivePresentationControllerDelegate {
+    func imagePickerController(_ p: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         p.dismiss(animated: true)
-        guard let item = results.first?.itemProvider else { return answer(0) }
-        guard item.canLoadObject(ofClass: UIImage.self) else { return answer(-1) }
-        item.loadObject(ofClass: UIImage.self) { image, _ in
-            let v = (image as? UIImage).map(BackgroundPhoto.save) ?? -1
+        guard let image = info[.originalImage] as? UIImage else { return answer(-1) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let v = BackgroundPhoto.save(image)
             DispatchQueue.main.async { self.answer(v) }
         }
     }
+    func imagePickerControllerDidCancel(_ p: UIImagePickerController) { p.dismiss(animated: true); answer(0) }
     func presentationControllerDidDismiss(_ c: UIPresentationController) { answer(0) }
 }
 

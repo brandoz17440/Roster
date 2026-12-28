@@ -7,15 +7,15 @@ xcrun simctl uninstall "$DEV" $ID; xcrun simctl install "$DEV" "$APP" || exit 1
 shot() { local n=$1 s=$2; shift 2; xcrun simctl terminate "$DEV" $ID 2>/dev/null; xcrun simctl launch "$DEV" $ID "$@" >/dev/null || exit 1; sleep "$s"; xcrun simctl io "$DEV" screenshot --type=png "$OUT/$n.png" 2>/dev/null; }
 shot warm 12 -fresh
 shot store-1-calendar 6 -fresh -demo one
-shot store-2-compare 6 -fresh -demo two -plus -hash compare
+shot store-2-compare 6 -fresh -demo two -withplus -hash compare
 shot store-3-picture 9 -fresh -demo one -js "0;document.getElementById('share-picture').click();"
-shot store-4-leave 9 -fresh -demo two -plus -js "0;document.querySelector('.leaves').closest('.card').scrollIntoView({block:'start'});window.scrollBy(0,-130);"
-shot store-5-look 6 -fresh -demo two -plus -hash look -lookjson '{"theme":"evening","shape":"round"}'
-shot store-6-photo 6 -fresh -demo two -plus -photo -lookjson '{"theme":"midnight","photo":true,"blur":3,"dim":35,"shape":"round"}' -uijson '{"theme":"dark"}'
-shot look-minimal 6 -fresh -demo two -plus -lookjson '{"theme":"gum","shape":"minimal","font":"rounded"}'
-shot look-serif 6 -fresh -demo two -plus -lookjson '{"theme":"cockcrow","font":"serif","size":"tall"}'
-shot look-mono 6 -fresh -demo two -plus -lookjson '{"theme":"ink","font":"mono","shape":"square","size":"compact"}' -uijson '{"theme":"dark"}'
-shot setup 6 -fresh -demo two -plus -hash setup
+shot store-4-leave 9 -fresh -demo two -withplus -js "0;document.querySelector('.leaves').closest('.card').scrollIntoView({block:'start'});window.scrollBy(0,-130);"
+shot store-5-look 6 -fresh -demo two -withplus -hash look -lookjson '{"theme":"evening","shape":"round"}'
+shot store-6-photo 6 -fresh -demo two -withplus -withphoto -lookjson '{"theme":"midnight","photo":true,"blur":3,"dim":35,"shape":"round"}' -uijson '{"theme":"dark"}'
+shot look-minimal 6 -fresh -demo two -withplus -lookjson '{"theme":"gum","shape":"minimal","font":"rounded"}'
+shot look-serif 6 -fresh -demo two -withplus -lookjson '{"theme":"cockcrow","font":"serif","size":"tall"}'
+shot look-mono 6 -fresh -demo two -withplus -lookjson '{"theme":"ink","font":"mono","shape":"square","size":"compact"}' -uijson '{"theme":"dark"}'
+shot setup 6 -fresh -demo two -withplus -hash setup
 shot widgets 5 -widgets
 xcrun simctl ui "$DEV" appearance dark; shot widgets-dark 5 -widgets; shot dark 6 -fresh -demo one; xcrun simctl ui "$DEV" appearance light
 # a roster file opened from outside the app

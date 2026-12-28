@@ -4,20 +4,26 @@ import UIKit
 import WidgetKit
 
 /// Test builds only; none of this is in the App Store build.
-/// `-fresh` starts with nothing saved. `-demo one|two` starts with an example roster. `-look <json>` sets a style. `-widgets` draws every widget.
-/// `-plus` pretends Vigilia Plus is bought. `-hash <screen>` opens a screen, `-js <code>` runs a script once it's open.
+/// `-fresh` starts with nothing saved. `-demo one|two` starts with an example roster. `-lookjson <json>` sets a style. `-widgets` draws every widget.
+/// `-withplus` pretends Vigilia Plus is bought. `-hash <screen>` opens a screen, `-js <code>` runs a script once it's open.
 enum TestSetup {
-    static var plus: Bool { ProcessInfo.processInfo.arguments.contains("-plus") }
+    static var plus: Bool { ProcessInfo.processInfo.arguments.contains("-withplus") }
+    /// Read by hand: UserDefaults also reads launch arguments, and would mix up options that take no value
+    static func value(_ name: String) -> String? {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-" + name), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }
     static func prepare() {
         let args = ProcessInfo.processInfo.arguments, d = UserDefaults.standard
         if args.contains("-fresh") { SavedItems.shared.replaceAll([:]); d.removeObject(forKey: "plus"); BackgroundPhoto.clear() }
-        if let n = d.string(forKey: "demo") {
+        if let n = value("demo") {
             var s = ["roster": demo(two: n == "two")]
-            if let l = d.string(forKey: "lookjson") { s["look"] = l }
-            if let u = d.string(forKey: "uijson") { s["ui"] = u }
+            if let l = value("lookjson") { s["look"] = l }
+            if let u = value("uijson") { s["ui"] = u }
             SavedItems.shared.replaceAll(s)
         }
-        if args.contains("-photo") { _ = BackgroundPhoto.save(sky()) }
+        if args.contains("-withphoto") { _ = BackgroundPhoto.save(sky()) }
     }
     /// Invented people, and dates that follow today so the pictures always look current
     static func demo(two: Bool) -> String {

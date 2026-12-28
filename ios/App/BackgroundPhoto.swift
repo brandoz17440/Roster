@@ -1,4 +1,3 @@
-import PhotosUI
 import UIKit
 
 /// The photo behind the calendar: one smaller copy, kept in the app, without the original's location or other details.
