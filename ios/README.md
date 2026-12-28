@@ -15,7 +15,7 @@ You need no Mac. GitHub builds, signs and uploads the app.
 
 **Before you sell**
 
-1. Get written approval for the outside business from WA Police.
+1. Get any approval your employer needs for an outside business, in writing.
 2. Get an ABN and register it for GST. Apple requires both from Australian developers who sell.
 
 **In your Apple Developer account**, https://developer.apple.com/account
@@ -58,4 +58,4 @@ You need no Mac. GitHub builds, signs and uploads the app.
 | `Vigilia.storekit` | Apple’s test store, for the purchase tests |
 
 The page works out the next 400 days and hands them to the app, so the widgets and reminders always match the calendar.
-Pushing to the `ios` branch builds and tests everything. Photographs land on the `ios-shots` branch.
+Pushing a change in `ios/` to `main` builds and tests everything. Photographs land on the `ios-shots` branch.
