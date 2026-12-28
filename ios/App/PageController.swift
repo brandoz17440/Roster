@@ -1,3 +1,4 @@
+import Photos
 import PhotosUI
 import SafariServices
 import UIKit
