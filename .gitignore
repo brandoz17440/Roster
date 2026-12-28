@@ -1,2 +1,3 @@
 ios/build/
 ios/Vigilia.xcodeproj/
+*.whl

@@ -1330,7 +1330,7 @@ sheetWrap.addEventListener('touchmove', e => {
   }
   const t = e.target, panel = t.closest('#sheet-panel');
   let allow = false;
-  if (lock.axis === 'x') allow = !!t.closest('.strip-wrap') || t.matches('input[type="range"]');
+  if (lock.axis === 'x') allow = t.matches('input[type="range"]');
   else if (panel) {
     const box = t.closest('textarea');
     const el = box && box.scrollHeight > box.clientHeight + 1 ? box : panel;

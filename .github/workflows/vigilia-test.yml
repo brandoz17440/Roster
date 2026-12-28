@@ -1,7 +1,7 @@
 # Builds the iPhone app, tests it on a simulated iPhone and keeps photographs of it on the ios-shots branch.
 name: Vigilia, test
 on:
-  push: { branches: [ios] }
+  push: { branches: [main, ios] }
   workflow_dispatch:
 permissions: { contents: write }   # only to save the photographs
 concurrency: { group: vigilia-test, cancel-in-progress: true }

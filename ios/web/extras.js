@@ -57,7 +57,7 @@ function sendRoster() {
 function aboutCard() {
   return `<section class="card">
       <h2 class="h">About</h2>
-      ${Native.plus ? `<p class="plusline">${TICK} Vigilia Plus is unlocked</p>` : lockedRow('compare', 'Vigilia Plus')}
+      ${Native.plus ? `<p class="plusline">${TICK} Vigilia Plus is unlocked</p>` : lockedRow('compare', 'What’s in Vigilia Plus')}
       <div class="rows">
         <button type="button" class="row" data-action="plus-restore"><span class="grow">Restore purchase</span><span class="chev" aria-hidden="true">${ICON_NEXT}</span></button>
         <a class="row" href="https://brandoz17440.github.io/vigilia/privacy.html"><span class="grow">Privacy policy</span><span class="chev" aria-hidden="true">${ICON_NEXT}</span></a>
