@@ -78,7 +78,7 @@ struct RosterView: View {
             .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .modifier(Tile(kind: k, radius: 14))
             Group {
-                if let c = now, let e = c.end { Text("On until \(e.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute()))") }
+                if let c = now, c.end != nil { Text("On until \(c.kind.times.suffix(4))") }
                 else if let n { Text("\(cal.isDate(n.day, inSameDayAs: entry.date) ? "Starts" : dayName(n.day) + " " + n.kind.name) \(n.kind.starts)") }
                 else { Text(" ") }
             }.font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)

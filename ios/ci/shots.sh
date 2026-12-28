@@ -21,5 +21,5 @@ xcrun simctl ui "$DEV" appearance dark; shot widgets-dark 5 -widgets; shot dark 
 # a roster file opened from outside the app
 printf '%s' '{"app":"vigilia","kind":"roster","version":1,"exported":"2027-01-02T00:00:00Z","person":"Riley","types":[{"id":"x","name":"Day","label":"D","color":"#2563c9","start":"06:00","len":12}],"patterns":[{"start":"2026-12-01","slots":["x","x","x","x","off","off","off","off"]}],"overrides":{}}' > "/tmp/Riley roster.vigilia"
 shot x 5 -fresh -demo one; C=$(xcrun simctl get_app_container "$DEV" $ID data); cp "/tmp/Riley roster.vigilia" "$C/Documents/r.vigilia" 2>/dev/null || { mkdir -p "$C/Documents"; cp "/tmp/Riley roster.vigilia" "$C/Documents/r.vigilia"; }
-xcrun simctl openurl "$DEV" "file://$C/Documents/r.vigilia"; sleep 4; xcrun simctl io "$DEV" screenshot --type=png $OUT/opened-file.png 2>/dev/null
+xcrun simctl openurl "$DEV" "file://$C/Documents/r.vigilia"; sleep 9; xcrun simctl io "$DEV" screenshot --type=png $OUT/opened-file.png 2>/dev/null
 rm -f $OUT/warm.png $OUT/x.png

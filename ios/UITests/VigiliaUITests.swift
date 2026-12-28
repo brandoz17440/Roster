@@ -12,12 +12,12 @@ final class VigiliaUITests: XCTestCase {
         store.resetToDefaultState(); store.disableDialogs = true; store.clearTransactions()
         app = XCUIApplication()
     }
-    override func tearDown() { if let r = testRun, !r.hasSucceeded { shot("fail-\(name.filter(\.isLetter))") }; store.clearTransactions() }
-    private func start(_ args: String...) { app.launchArguments = args; app.launch(); XCTAssertTrue(app.webViews.staticTexts["Vigilia"].firstMatch.waitForExistence(timeout: 40)); sleep(1) }
+    override func tearDown() { if let r = testRun, !r.hasSucceeded { let n = name.filter(\.isLetter); shot("fail-\(n)"); try? app.debugDescription.write(toFile: "/tmp/vigilia/fail-\(n).txt", atomically: true, encoding: .utf8) }; store.clearTransactions() }
+    private func start(_ args: String...) { app.launchArguments = args; app.launch(); XCTAssertTrue(button("Picture").waitForExistence(timeout: 40), "the page didn’t load"); sleep(1) }
     private func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/vigilia/\(n).png")) }
     private func button(_ t: String) -> XCUIElement { app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", t)).firstMatch }
     private func tap(_ t: String, _ line: UInt = #line) { let b = button(t); XCTAssertTrue(b.waitForExistence(timeout: 12), "no “\(t)” button", line: line); b.tap() }
-    private func tab(_ t: String) { app.webViews.links[t].firstMatch.tap(); sleep(1) }
+    private func tab(_ t: String, _ line: UInt = #line) { let l = app.webViews.links[t].firstMatch; XCTAssertTrue(l.waitForExistence(timeout: 12), "no “\(t)” tab", line: line); l.tap(); sleep(1) }
     private func sees(_ t: String, _ s: TimeInterval = 12) -> Bool { app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", t)).firstMatch.waitForExistence(timeout: s) }
 
     func test1SettingUpFromNothing() {

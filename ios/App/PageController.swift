@@ -71,6 +71,8 @@ final class PageController: UIViewController, WKNavigationDelegate, WKUIDelegate
         tell("window.Vigilia.resume()")
         Task { @MainActor in
             await Shop.shared.refresh()
+            // Say it again even if nothing changed: Apple's answer can arrive while the page is still loading and can't hear it
+            tell("window.Vigilia.plus(on)", ["on": Shop.shared.plus])
             tell("window.Vigilia.notify(ok)", ["ok": await Reminders.allowed()])
         }
     }
