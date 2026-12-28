@@ -1,0 +1,32 @@
+# Builds the iPhone app, signs it with Apple's cloud signing and uploads it to App Store Connect.
+# Run it by hand: Actions, "Vigilia, upload to Apple", Run workflow. ios/README.md lists the four secrets it needs.
+name: Vigilia, upload to Apple
+on: { workflow_dispatch: { inputs: { version: { description: 'Version number shown in the App Store', default: '1.0', required: true } } } }
+permissions: { contents: read }
+jobs:
+  upload:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the secrets
+        env: { A: '${{ secrets.APPLE_TEAM_ID }}', B: '${{ secrets.ASC_KEY_ID }}', C: '${{ secrets.ASC_ISSUER_ID }}', D: '${{ secrets.ASC_PRIVATE_KEY }}' }
+        run: |
+          for v in "APPLE_TEAM_ID=$A" "ASC_KEY_ID=$B" "ASC_ISSUER_ID=$C" "ASC_PRIVATE_KEY=$D"; do [ -n "${v#*=}" ] || { echo "::error::The secret ${v%%=*} is missing. See ios/README.md."; exit 1; }; done
+      - run: brew install xcodegen
+      - run: cd ios && xcodegen generate
+      - name: Archive
+        env: { VERSION: '${{ inputs.version }}' }
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "::error::Write the version as numbers and dots, such as 1.0"; exit 1; }
+          cd ios && xcodebuild -project Vigilia.xcodeproj -scheme Vigilia -configuration Release -destination 'generic/platform=iOS' -archivePath build/Vigilia.xcarchive MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO archive | grep -E "error|ARCHIVE"
+          bash ci/sign.sh build/Vigilia.xcarchive
+      - name: Sign and upload
+        env: { TEAM: '${{ secrets.APPLE_TEAM_ID }}', KEY_ID: '${{ secrets.ASC_KEY_ID }}', ISSUER: '${{ secrets.ASC_ISSUER_ID }}', KEY: '${{ secrets.ASC_PRIVATE_KEY }}' }
+        run: |
+          umask 077; P="$RUNNER_TEMP/AuthKey.p8"; trap 'rm -f "$P"' EXIT; printf '%s\n' "$KEY" > "$P"
+          cat > "$RUNNER_TEMP/export.plist" <<X
+          <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>signingStyle</key><string>automatic</string><key>teamID</key><string>$TEAM</string><key>manageAppVersionAndBuildNumber</key><false/></dict></plist>
+          X
+          xcodebuild -exportArchive -archivePath ios/build/Vigilia.xcarchive -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" -allowProvisioningUpdates -authenticationKeyPath "$P" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"

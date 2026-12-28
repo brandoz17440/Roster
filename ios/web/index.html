@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' vigilia:; style-src 'self' vigilia: 'unsafe-inline'; img-src 'self' vigilia: data: blob:; font-src 'self' vigilia:">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Vigilia</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="photo"></div><div id="photo-dim"></div>
+<div class="app">
+  <header class="top">
+    <h1 class="brand">Vigilia</h1>
+    <button type="button" class="btn sm" id="share-picture" data-action="picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8.5 7L12 3.5 15.5 7"/><path d="M7 10.5H6A1.5 1.5 0 0 0 4.5 12v7A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-1"/></svg>Picture</button>
+  </header>
+  <main id="main"></main>
+</div>
+<div class="tabs">
+  <nav aria-label="Views">
+    <a class="tab" href="#calendar" data-view="calendar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      Calendar
+    </a>
+    <a class="tab" href="#compare" data-view="compare">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>
+      Compare
+    </a>
+    <a class="tab" href="#setup" data-view="setup">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+      Setup
+    </a>
+  </nav>
+</div>
+<div id="sheet" class="sheet-wrap" hidden>
+  <div class="backdrop" data-action="sheet-close"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" id="sheet-panel"></div>
+</div>
+<div id="noted" class="noted" hidden>
+  <div class="backdrop" data-action="note-cancel"></div>
+  <div class="notecard" id="notecard" role="dialog" aria-modal="true" aria-label="Note"></div>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="native.js"></script>
+<script src="app.js"></script>
+<script src="plus.js"></script>
+<script src="look.js"></script>
+<script src="extras.js"></script>
+<script src="files.js"></script>
+<script src="picture.js"></script>
+<script src="start.js"></script>
+</body>
+</html>

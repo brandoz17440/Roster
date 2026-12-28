@@ -1,0 +1,20 @@
+{
+  "identifier" : "7C1D0A52",
+  "nonRenewingSubscriptions" : [ ],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "7C1D0A53",
+      "localizations" : [
+        { "description" : "Compare rosters, share, back up and customise.", "displayName" : "Vigilia Plus", "locale" : "en_AU" }
+      ],
+      "productID" : "io.github.brandoz17440.vigilia.plus",
+      "referenceName" : "Vigilia Plus",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : { "_locale" : "en_AU", "_storefront" : "AUS" },
+  "subscriptionGroups" : [ ],
+  "version" : { "major" : 2, "minor" : 0 }
+}
