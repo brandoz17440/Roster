@@ -15,13 +15,13 @@ jobs:
       - run: cd ios && xcodegen generate
       - name: Build
         run: |
-          mkdir -p /tmp/vigilia; xcodebuild -version
+          set +e; mkdir -p /tmp/vigilia; xcodebuild -version
           DEV=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro Max|iPhone 16 Pro Max" | head -1 | grep -oE "[0-9A-F-]{36}"); echo "DEV=$DEV" >> "$GITHUB_ENV"
           cd ios && xcodebuild -project Vigilia.xcodeproj -scheme Vigilia -configuration Debug -destination "platform=iOS Simulator,id=$DEV" -derivedDataPath build/dd build-for-testing > /tmp/vigilia/build.log 2>&1; R=$?
           grep -E "error|warning: |BUILD" /tmp/vigilia/build.log | sort -u | head -60; exit $R
       - name: Test
         run: |
-          xcrun simctl boot "$DEV" || true; xcrun simctl bootstatus "$DEV" -b
+          set +e; xcrun simctl boot "$DEV" || true; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl spawn "$DEV" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           cd ios && xcodebuild -project Vigilia.xcodeproj -scheme Vigilia -destination "platform=iOS Simulator,id=$DEV" -derivedDataPath build/dd test-without-building > /tmp/vigilia/test.log 2>&1; R=$?
@@ -32,14 +32,14 @@ jobs:
       - name: Archive the App Store build
         if: always()
         run: |
-          cd ios && xcodebuild -project Vigilia.xcodeproj -scheme Vigilia -configuration Release -destination 'generic/platform=iOS' -archivePath build/Vigilia.xcarchive CODE_SIGNING_ALLOWED=NO archive > /tmp/vigilia/archive.log 2>&1; grep -E "error|ARCHIVE" /tmp/vigilia/archive.log
-          bash ci/sign.sh build/Vigilia.xcarchive
+          set +e; cd ios && xcodebuild -project Vigilia.xcodeproj -scheme Vigilia -configuration Release -destination 'generic/platform=iOS' -archivePath build/Vigilia.xcarchive CODE_SIGNING_ALLOWED=NO archive > /tmp/vigilia/archive.log 2>&1; R=$?; grep -E "error|ARCHIVE" /tmp/vigilia/archive.log | sort -u | head -40; [ $R = 0 ] || exit $R
+          bash ci/sign.sh build/Vigilia.xcarchive || exit 1
           A=build/Vigilia.xcarchive/Products/Applications/Vigilia.app; du -sh $A; ls $A $A/PlugIns
           ! strings $A/Vigilia | grep -E "lookjson|TestSetup" || { echo "::error::test code is in the App Store build"; exit 1; }
       - name: Keep the photographs and logs
         if: always()
         run: |
-          cd /tmp/vigilia; tail -c 400000 test.log > t 2>/dev/null && mv t test.log
+          set +e; cd /tmp/vigilia; tail -c 400000 test.log > t 2>/dev/null && mv t test.log
           for f in *.png; do case $f in store-*) ;; *) sips -s format jpeg -s formatOptions 80 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f";; esac; done
           git init -q -b ios-shots . && git config http.postBuffer 157286400 && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Photographs from ${GITHUB_SHA::7}"
