@@ -411,7 +411,7 @@ function notesPanel() {
       ${open ? '<button type="button" class="btn sm" data-action="note-add">Add note</button>' : ''}
     </div>`;
   if (!open) return `<section class="card tight">${head}</section>`;
-  const rows = keys.map(k => `<button type="button" class="noterow" data-action="note-edit" data-key="${k}" aria-label="Edit note for ${fmtLong(k)}"><span class="nd">${k === tk ? 'Today' : fmtShort(k)}</span><span class="nt">${esc(state.notes[k])}</span><span class="pen" aria-hidden="true">${ICON_EDIT}</span></button>`).join('');
+  const rows = keys.map(k => `<button type="button" class="noterow" data-action="note-edit" data-key="${k}" aria-label="${fmtLong(k)}: ${esc(state.notes[k])}. Edit note"><span class="nd">${k === tk ? 'Today' : fmtShort(k)}</span><span class="nt">${esc(state.notes[k])}</span><span class="pen" aria-hidden="true">${ICON_EDIT}</span></button>`).join('');
   return `<section class="card tight">${head}<div class="panelbody" id="notes-panelbody">
     <div id="notes-body" class="notes">${rows || '<p class="muted" style="margin:0">No upcoming notes.</p>'}</div>
     <p class="hint">Tap a note to edit it. Notes leave this list once their day has passed and stay on the calendar day.</p>
@@ -507,7 +507,7 @@ function leavePanel(pid) {
     <div id="leave-body" class="leaves">${rows || `<p class="muted" style="margin:0">No upcoming leave${others.length ? ` for ${esc(person.name)}` : ''}.</p>`}</div>
     ${rows ? legend : ''}
     ${Native.plus || !rows ? '' : lockedRow('leave', 'Compare your leave with someone else’s')}
-    ${rows ? `<p class="hint">${others.length ? `${esc(person.name)}'s leave, picked at the top of the calendar. Each block shows how the other rosters line up. ` : ''}Tap a block to jump to it.</p>` : ''}
+    ${rows ? `<p class="hint">${others.length ? `${esc(person.name)}’s leave, picked at the top of the calendar. Each block shows how the other rosters line up. ` : ''}Tap a block to jump to it.</p>` : ''}
   </div></section>`;
 }
 // The note card sits at the top of the screen, clear of the keyboard, so nothing on the page has to scroll.
@@ -1006,7 +1006,7 @@ function savePerson() {
 function deletePerson() {
   const p = personById(sheet.draft.id);
   openSheet({ kind: 'confirm', title: `Delete ${p.name}?`, yes: 'Delete',
-    body: `This removes ${p.name}'s patterns and calendar changes as well.`,
+    body: `This removes ${p.name}’s patterns and calendar changes as well.`,
     onYes: () => {
       state.people = state.people.filter(x => x.id !== p.id);
       delete state.patterns[p.id];

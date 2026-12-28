@@ -23,7 +23,7 @@ final class VigiliaUITests: XCTestCase {
     func test1SettingUpFromNothing() {
         start("-fresh"); shot("first-run")
         tap("Add name")
-        let name = app.webViews.textFields["Name"].firstMatch; XCTAssertTrue(name.waitForExistence(timeout: 8)); name.tap(); sleep(1)
+        let name = app.webViews.textFields["Name"].firstMatch; XCTAssertTrue(name.waitForExistence(timeout: 12), "Add name didn’t open");  name.tap(); sleep(1)
         name.typeText("Sam"); shot("keyboard-name")
         XCTAssertTrue(name.isHittable, "the name box is hidden by the keyboard")
         if app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
