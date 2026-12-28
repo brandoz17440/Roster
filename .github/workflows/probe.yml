@@ -1,0 +1,19 @@
+name: Probe
+on: { push: { branches: [ios-probe] } }
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - run: |
+          set +e
+          S=$(xcrun --sdk iphonesimulator --show-sdk-path); echo "$S"; F=$S/System/Library/Frameworks/PhotosUI.framework
+          ls $F $F/Headers $F/Modules $F/Modules/*.swiftmodule | head -60
+          grep -rl "PHPickerViewController" $S/System/Library/Frameworks $S/usr/lib/swift 2>/dev/null | head -20
+          cat $F/Headers/PhotosUI.h; cat $F/Modules/module.modulemap
+          T="-sdk $S -target arm64-apple-ios17.5-simulator -swift-version 5 -typecheck"
+          printf 'import PhotosUI\nimport UIKit\nlet a: PHPickerViewController? = nil\n' > /tmp/a.swift
+          printf 'import Photos\nimport PhotosUI\nimport UIKit\nlet a: PHPickerViewController? = nil\n' > /tmp/b.swift
+          printf 'import PhotosUI\nimport SwiftUI\nimport UIKit\nlet a: PHPickerViewController? = nil\nlet p: PhotosPickerItem? = nil\n' > /tmp/c.swift
+          for f in a b c; do echo "== $f"; xcrun swiftc $T /tmp/$f.swift 2>&1 | head -12; done
+          ls -d /Applications/Xcode*.app
